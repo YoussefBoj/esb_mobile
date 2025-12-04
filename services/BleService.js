@@ -1,113 +1,53 @@
-import { BleManager } from 'react-native-ble-plx';
-import { Platform, PermissionsAndroid } from 'react-native';
+// Mock BleService.js with simulated data
+// This version simulates Bluetooth connection without real hardware
 
-const manager = new BleManager();
-
-// UUIDs for ESP32 (adapt to your ESP32 code)
-const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-const TEMP_CHARACTERISTIC_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
-const BPM_CHARACTERISTIC_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a9';
-
-let connectedDevice = null;
+let simulationInterval = null;
 
 export const requestPermissions = async () => {
-  if (Platform.OS === 'android') {
-    const granted = await PermissionsAndroid.requestMultiple([
-      PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
-      PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
-      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-    ]);
-    return Object.values(granted).every(
-      (status) => status === PermissionsAndroid.RESULTS.GRANTED
-    );
-  }
-  return true;
+  console.log('✅ Mock: Bluetooth permissions granted');
+  return Promise.resolve(true);
 };
 
 export const scanAndConnect = async (onDataReceived, onError) => {
-  try {
-    const hasPermission = await requestPermissions();
-    if (!hasPermission) {
-      throw new Error('Bluetooth permissions not granted');
-    }
+  console.log('🔍 Mock: Scanning for ESP32 devices...');
 
-    console.log('Scanning for devices...');
+  // Simulate finding device after 2 seconds
+  setTimeout(() => {
+    console.log('✅ Mock: ESP32 device found and connected');
 
-    manager.startDeviceScan([SERVICE_UUID], null, async (error, device) => {
-      if (error) {
-        console.error('Scan error:', error);
-        onError(error);
-        return;
-      }
+    // Simulate receiving data every 2 seconds
+    simulationInterval = setInterval(() => {
+      // Generate random temperature between 36.0 and 37.5
+      const temperature = 36.0 + Math.random() * 1.5;
 
-      if (device && device.name && device.name.includes('ESP32')) {
-        console.log('Found ESP32:', device.name);
-        manager.stopDeviceScan();
+      // Generate random BPM between 60 and 90
+      const bpm = 60 + Math.floor(Math.random() * 30);
 
-        try {
-          connectedDevice = await device.connect();
-          console.log('Connected to device');
+      console.log('📊 Mock data received:', { temperature: temperature.toFixed(1), bpm });
 
-          await connectedDevice.discoverAllServicesAndCharacteristics();
-          console.log('Services discovered');
+      // Send temperature
+      onDataReceived({
+        type: 'temperature',
+        value: parseFloat(temperature.toFixed(1))
+      });
 
-          // Read temperature
-          connectedDevice.monitorCharacteristicForService(
-            SERVICE_UUID,
-            TEMP_CHARACTERISTIC_UUID,
-            (error, characteristic) => {
-              if (error) {
-                console.error('Temp monitoring error:', error);
-                return;
-              }
-              const value = characteristic.value;
-              const temperature = parseFloat(
-                Buffer.from(value, 'base64').toString('utf-8')
-              );
-              onDataReceived({ type: 'temperature', value: temperature });
-            }
-          );
+      // Send BPM after 500ms
+      setTimeout(() => {
+        onDataReceived({
+          type: 'bpm',
+          value: bpm
+        });
+      }, 500);
 
-          // Read BPM
-          connectedDevice.monitorCharacteristicForService(
-            SERVICE_UUID,
-            BPM_CHARACTERISTIC_UUID,
-            (error, characteristic) => {
-              if (error) {
-                console.error('BPM monitoring error:', error);
-                return;
-              }
-              const value = characteristic.value;
-              const bpm = parseInt(
-                Buffer.from(value, 'base64').toString('utf-8')
-              );
-              onDataReceived({ type: 'bpm', value: bpm });
-            }
-          );
-        } catch (connectError) {
-          console.error('Connection error:', connectError);
-          onError(connectError);
-        }
-      }
-    });
+    }, 3000); // Every 3 seconds
 
-    // Timeout after 10 seconds
-    setTimeout(() => {
-      manager.stopDeviceScan();
-      if (!connectedDevice) {
-        onError(new Error('Device not found'));
-      }
-    }, 10000);
-  } catch (error) {
-    console.error('BLE error:', error);
-    onError(error);
-  }
+  }, 2000);
 };
 
 export const disconnect = async () => {
-  if (connectedDevice) {
-    await connectedDevice.cancelConnection();
-    connectedDevice = null;
-    console.log('Disconnected');
+  if (simulationInterval) {
+    clearInterval(simulationInterval);
+    simulationInterval = null;
   }
+  console.log('✅ Mock: Disconnected from ESP32');
 };

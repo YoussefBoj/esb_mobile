@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { StatusBar } from 'expo-status-bar';
+import { View, Text, ActivityIndicator } from 'react-native';
 import { initDatabase } from './services/StorageService';
 
 import LoginScreen from './screens/LoginScreen';
@@ -15,10 +16,28 @@ export default function App() {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    initDatabase().then(() => setIsReady(true));
+    // Initialize mock database
+    initDatabase()
+      .then(() => {
+        console.log('✅ App initialized with demo data');
+        setIsReady(true);
+      })
+      .catch(error => {
+        console.error('❌ Initialization error:', error);
+        setIsReady(true); // Continue anyway
+      });
   }, []);
 
-  if (!isReady) return null;
+  if (!isReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#667eea" />
+        <Text style={{ marginTop: 20, color: '#666' }}>
+          Loading Demo Data...
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <NavigationContainer>

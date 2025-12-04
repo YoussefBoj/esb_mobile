@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -6,18 +6,12 @@ import {
   StyleSheet,
   ActivityIndicator,
   ScrollView,
-} from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withRepeat,
-  withSequence,
-} from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
-import { scanAndConnect, disconnect } from '../services/BleService';
-import { saveMeasurement } from '../services/StorageService';
+  Animated,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { scanAndConnect, disconnect } from "../services/BleService";
+import { saveMeasurement } from "../services/StorageService";
 
 export default function HomeScreen({ navigation, route }) {
   const { user } = route.params;
@@ -25,326 +19,669 @@ export default function HomeScreen({ navigation, route }) {
   const [bpm, setBpm] = useState(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
-
-  const heartScale = useSharedValue(1);
+  const [pulseAnim] = useState(new Animated.Value(1));
 
   useEffect(() => {
-    heartScale.value = withRepeat(
-      withSequence(
-        withSpring(1.2, { damping: 2 }),
-        withSpring(1, { damping: 2 })
-      ),
-      -1,
-      false
-    );
-  }, []);
+    // Pulse animation for heart icon when connected
+    if (isConnected && bpm) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.15,
+            duration: 600,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    }
+  }, [isConnected, bpm]);
 
-  const heartStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: heartScale.value }],
-  }));
+  // Calculate physical status based on temperature and BPM
+  const getPhysicalStatus = () => {
+    if (!temperature || !bpm)
+      return {
+        status: "En attente",
+        color: "#B8A4E8",
+        icon: "hourglass-outline",
+        gradient: ["#E8DCFF", "#D4C5F9"],
+        bgColor: "#F8F5FF",
+      };
+
+    const isHighBpm = bpm > 85;
+    const isHighTemp = temperature > 37.2;
+    const isLowBpm = bpm < 60;
+
+    if (isHighBpm || isHighTemp) {
+      return {
+        status: "Stressé",
+        color: "#FF6B88",
+        icon: "alert-circle",
+        gradient: ["#FFB4C6", "#FF8FA3"],
+        bgColor: "#FFF5F7",
+      };
+    } else if (isLowBpm) {
+      return {
+        status: "Détendu",
+        color: "#5EC2E8",
+        icon: "happy-outline",
+        gradient: ["#A8D8EA", "#7EC8E3"],
+        bgColor: "#F0F8FF",
+      };
+    } else {
+      return {
+        status: "Normal",
+        color: "#5DC983",
+        icon: "checkmark-circle",
+        gradient: ["#96E6B3", "#6DD690"],
+        bgColor: "#F0FFF4",
+      };
+    }
+  };
+
+  const physicalStatus = getPhysicalStatus();
 
   const handleMeasure = () => {
     setIsConnecting(true);
     scanAndConnect(
       (data) => {
         setIsConnected(true);
-        if (data.type === 'temperature') {
+        if (data.type === "temperature") {
           setTemperature(data.value);
-        } else if (data.type === 'bpm') {
+        } else if (data.type === "bpm") {
           setBpm(data.value);
         }
 
-        // Save if both values are present
         if (temperature && bpm) {
           saveMeasurement(user.id, temperature, bpm);
         }
-        setIsConnecting(false);
       },
       (error) => {
-        console.error('BLE Error:', error);
-        alert('Erreur de connexion: ' + error.message);
+        console.error("BLE Error:", error);
+        alert("Erreur de connexion: " + error.message);
         setIsConnecting(false);
       }
     );
   };
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={["#FFF0F8", "#F8F0FF", "#F0F8FF", "#FFF8F0"]}
+      locations={[0, 0.33, 0.66, 1]}
+      style={styles.container}
+    >
       {/* Header */}
-      <LinearGradient colors={['#667eea', '#764ba2']} style={styles.header}>
-        <View style={styles.headerContent}>
+      <LinearGradient
+        colors={["#E8B4F8", "#F5A4D8", "#FFB8C6"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.header}
+      >
+        <View style={styles.headerTop}>
           <View>
             <Text style={styles.greeting}>Bonjour,</Text>
             <Text style={styles.userName}>{user.name}</Text>
           </View>
           <TouchableOpacity
             style={styles.profileButton}
-            onPress={() => navigation.replace('Login')}
+            onPress={() => navigation.replace("Login")}
           >
-            <Ionicons name="person-circle-outline" size={36} color="#fff" />
+            <LinearGradient
+              colors={["rgba(255,255,255,0.4)", "rgba(255,255,255,0.2)"]}
+              style={styles.profileButtonGradient}
+            >
+              <Ionicons name="person-circle-outline" size={32} color="#fff" />
+            </LinearGradient>
           </TouchableOpacity>
         </View>
-        <View style={styles.statusContainer}>
-          <View style={[styles.statusDot, isConnected && styles.statusDotActive]} />
-          <Text style={styles.statusText}>
-            {isConnected ? 'Capteur connecté' : 'Capteur prêt'}
-          </Text>
+
+        <View style={styles.statsRow}>
+          <View style={styles.miniStat}>
+            <Ionicons
+              name="thermometer-outline"
+              size={18}
+              color="rgba(255,255,255,0.9)"
+            />
+            <Text style={styles.miniStatValue}>
+              {temperature ? `${temperature.toFixed(1)}°C` : "--"}
+            </Text>
+          </View>
+          <View style={styles.miniStat}>
+            <Ionicons name="heart" size={18} color="rgba(255,255,255,0.9)" />
+            <Text style={styles.miniStatValue}>
+              {bpm ? `${bpm} bpm` : "--"}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              isConnected && styles.statusBadgeActive,
+            ]}
+          >
+            <View
+              style={[styles.statusDot, isConnected && styles.statusDotActive]}
+            />
+            <Text style={styles.statusText}>
+              {isConnected ? "Connecté" : "Prêt"}
+            </Text>
+          </View>
         </View>
       </LinearGradient>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Temperature Card */}
-        <LinearGradient colors={['#ff6b6b', '#ee5a6f']} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardIconBg}>
-              <Ionicons name="thermometer-outline" size={32} color="#fff" />
+        <View style={styles.card}>
+          <View style={styles.cardContent}>
+            <View style={styles.cardTop}>
+              <LinearGradient
+                colors={["#FFD6E8", "#FFB4CE"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.iconContainer}
+              >
+                <Ionicons name="thermometer-outline" size={26} color="#fff" />
+              </LinearGradient>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardLabel}>Température corporelle</Text>
+                <View style={styles.cardValueRow}>
+                  <Text style={styles.cardValue}>
+                    {temperature ? temperature.toFixed(1) : "--"}
+                  </Text>
+                  <Text style={styles.cardUnit}>°C</Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Température</Text>
-              <Text style={styles.cardValue}>
-                {temperature ? `${temperature.toFixed(1)}°C` : '--'}
-              </Text>
+
+            <View style={styles.metricDetails}>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Status</Text>
+                <View style={styles.metricBadge}>
+                  <View
+                    style={[styles.metricDot, { backgroundColor: "#5DC983" }]}
+                  />
+                  <Text style={styles.metricValue}>Normal</Text>
+                </View>
+              </View>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Dernière mesure</Text>
+                <Text style={styles.metricValue}>Il y a 2 min</Text>
+              </View>
             </View>
-            <View style={styles.cardMeta}>
-              <Text style={styles.cardMetaLabel}>Dernière mesure</Text>
-              <Text style={styles.cardMetaValue}>Il y a 2 min</Text>
+
+            <View style={styles.progressContainer}>
+              <View style={styles.progressTrack}>
+                <LinearGradient
+                  colors={["#FFB4CE", "#FF8FB8"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[
+                    styles.progressBar,
+                    {
+                      width: temperature
+                        ? `${Math.min(((temperature - 35) / 5) * 100, 100)}%`
+                        : "0%",
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.progressLabels}>
+                <Text style={styles.progressLabel}>35°C</Text>
+                <Text style={styles.progressLabel}>40°C</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.progressBar}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: temperature ? `${((temperature - 35) / 5) * 100}%` : '0%' },
-              ]}
-            />
-          </View>
-        </LinearGradient>
+        </View>
 
         {/* BPM Card */}
-        <LinearGradient colors={['#f093fb', '#f5576c']} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Animated.View style={[styles.cardIconBg, heartStyle]}>
-              <Ionicons name="heart" size={32} color="#fff" />
-            </Animated.View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Rythme cardiaque</Text>
-              <Text style={styles.cardValue}>
-                {bpm ? bpm : '--'}
-                {bpm && <Text style={styles.cardUnit}> bpm</Text>}
-              </Text>
+        <View style={styles.card}>
+          <View style={styles.cardContent}>
+            <View style={styles.cardTop}>
+              <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                <LinearGradient
+                  colors={["#E8DCFF", "#D4C5F9"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.iconContainer}
+                >
+                  <Ionicons name="heart" size={26} color="#fff" />
+                </LinearGradient>
+              </Animated.View>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardLabel}>Rythme cardiaque</Text>
+                <View style={styles.cardValueRow}>
+                  <Text style={styles.cardValue}>{bpm || "--"}</Text>
+                  <Text style={styles.cardUnit}>bpm</Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.cardMeta}>
-              <Text style={styles.cardMetaLabel}>État</Text>
-              <Text style={styles.cardMetaValue}>Normal</Text>
+
+            <View style={styles.metricDetails}>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Status</Text>
+                <View style={styles.metricBadge}>
+                  <View
+                    style={[
+                      styles.metricDot,
+                      {
+                        backgroundColor:
+                          bpm > 85
+                            ? "#FF8FA3"
+                            : bpm < 60
+                            ? "#7EC8E3"
+                            : "#5DC983",
+                      },
+                    ]}
+                  />
+                  <Text style={styles.metricValue}>
+                    {bpm
+                      ? bpm > 85
+                        ? "Élevé"
+                        : bpm < 60
+                        ? "Bas"
+                        : "Normal"
+                      : "--"}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Variabilité</Text>
+                <Text style={styles.metricValue}>Bonne</Text>
+              </View>
+            </View>
+
+            <View style={styles.progressContainer}>
+              <View style={styles.progressTrack}>
+                <LinearGradient
+                  colors={["#D4C5F9", "#B8A4E8"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[
+                    styles.progressBar,
+                    {
+                      width: bpm
+                        ? `${Math.min((bpm / 120) * 100, 100)}%`
+                        : "0%",
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.progressLabels}>
+                <Text style={styles.progressLabel}>40</Text>
+                <Text style={styles.progressLabel}>120</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.progressBar}>
+        </View>
+
+        {/* Physical Status Card */}
+        <View style={[styles.card, styles.statusCard]}>
+          <View style={styles.cardContent}>
+            <View style={styles.cardTop}>
+              <LinearGradient
+                colors={physicalStatus.gradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.iconContainer}
+              >
+                <Ionicons name={physicalStatus.icon} size={26} color="#fff" />
+              </LinearGradient>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardLabel}>Statut physique</Text>
+                <Text
+                  style={[styles.statusValue, { color: physicalStatus.color }]}
+                >
+                  {physicalStatus.status}
+                </Text>
+              </View>
+            </View>
+
             <View
               style={[
-                styles.progressFill,
-                { width: bpm ? `${(bpm / 120) * 100}%` : '0%' },
+                styles.statusInfoBox,
+                { backgroundColor: physicalStatus.bgColor },
               ]}
-            />
+            >
+              <Text style={styles.statusInfoText}>
+                {physicalStatus.status === "Stressé" &&
+                  "⚠️ Paramètres vitaux élevés - Prenez une pause"}
+                {physicalStatus.status === "Normal" &&
+                  "✨ Excellente santé - Continuez ainsi !"}
+                {physicalStatus.status === "Détendu" &&
+                  "😌 État de relaxation complet"}
+                {physicalStatus.status === "En attente" &&
+                  "📊 Lancez une mesure pour commencer l'analyse"}
+              </Text>
+            </View>
           </View>
-        </LinearGradient>
+        </View>
 
-        {/* Measure Button */}
+        {/* Action Buttons */}
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           onPress={handleMeasure}
           disabled={isConnecting}
         >
-          <LinearGradient colors={['#667eea', '#764ba2']} style={styles.measureButton}>
+          <LinearGradient
+            colors={["#E8B4F8", "#F5A4D8", "#FFB8C6"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.primaryButton}
+          >
             {isConnecting ? (
               <>
                 <ActivityIndicator size="small" color="#fff" />
-                <Text style={styles.measureButtonText}>Mesure en cours...</Text>
+                <Text style={styles.primaryButtonText}>Mesure en cours...</Text>
               </>
             ) : (
               <>
-                <Ionicons name="play-circle" size={24} color="#fff" />
-                <Text style={styles.measureButtonText}>Démarrer une mesure</Text>
+                <View style={styles.buttonIcon}>
+                  <Ionicons name="play" size={20} color="#fff" />
+                </View>
+                <Text style={styles.primaryButtonText}>
+                  Démarrer une nouvelle mesure
+                </Text>
               </>
             )}
           </LinearGradient>
         </TouchableOpacity>
 
-        {/* Report Button */}
         <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('Report', { user })}
-          style={styles.reportButton}
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate("Report", { user })}
+          style={styles.secondaryButton}
         >
-          <Ionicons name="trending-up" size={24} color="#667eea" />
-          <Text style={styles.reportButtonText}>Voir mon bilan hebdomadaire</Text>
+          <Ionicons name="bar-chart-outline" size={20} color="#B8A4E8" />
+          <Text style={styles.secondaryButtonText}>Bilan hebdomadaire</Text>
+          <Ionicons name="chevron-forward" size={18} color="#B8A4E8" />
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1a1a2e',
   },
   header: {
     paddingTop: 60,
-    paddingBottom: 32,
+    paddingBottom: 28,
     paddingHorizontal: 24,
-    borderBottomLeftRadius: 40,
-    borderBottomRightRadius: 40,
+    borderBottomLeftRadius: 36,
+    borderBottomRightRadius: 36,
   },
-  headerContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
+  headerTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
   },
   greeting: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
+    fontSize: 15,
+    color: "rgba(255,255,255,0.85)",
+    fontWeight: "500",
+    letterSpacing: 0.3,
   },
   userName: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#fff',
+    fontSize: 30,
+    fontWeight: "800",
+    color: "#fff",
+    marginTop: 4,
+    letterSpacing: -0.5,
   },
   profileButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    overflow: "hidden",
+    borderRadius: 26,
   },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.2)',
+  profileButtonGradient: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  statsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  miniStat: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: 20,
-    alignSelf: 'center',
+    gap: 6,
+  },
+  miniStatValue: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    marginLeft: "auto",
+    gap: 6,
+  },
+  statusBadgeActive: {
+    backgroundColor: "rgba(78,222,128,0.25)",
   },
   statusDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.5)',
-    marginRight: 8,
+    backgroundColor: "rgba(255,255,255,0.6)",
   },
   statusDotActive: {
-    backgroundColor: '#4ade80',
+    backgroundColor: "#4ade80",
   },
   statusText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '500',
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    padding: 24,
-    paddingTop: 8,
+    padding: 20,
+    paddingTop: 28,
+    paddingBottom: 40,
   },
   card: {
-    borderRadius: 24,
-    padding: 20,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    backgroundColor: "#fff",
+    borderRadius: 28,
+    marginBottom: 18,
+    shadowColor: "#E8B4F8",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
     elevation: 8,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
+  cardContent: {
+    padding: 22,
   },
-  cardIconBg: {
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 18,
+  },
+  iconContainer: {
     width: 56,
     height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
     marginRight: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  cardInfo: {
+  cardHeader: {
     flex: 1,
   },
   cardLabel: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-    marginBottom: 4,
+    fontSize: 13,
+    color: "#8E8E93",
+    marginBottom: 6,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+  },
+  cardValueRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
   },
   cardValue: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#fff',
+    fontSize: 36,
+    fontWeight: "800",
+    color: "#1C1C1E",
+    letterSpacing: -1,
   },
   cardUnit: {
     fontSize: 18,
+    fontWeight: "600",
+    color: "#8E8E93",
+    marginLeft: 4,
   },
-  cardMeta: {
-    alignItems: 'flex-end',
+  metricDetails: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 18,
   },
-  cardMetaLabel: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.6)',
-    marginBottom: 2,
+  metricItem: {
+    flex: 1,
   },
-  cardMetaValue: {
-    fontSize: 12,
-    color: '#fff',
-    fontWeight: '500',
+  metricLabel: {
+    fontSize: 11,
+    color: "#A0A0A5",
+    marginBottom: 6,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  metricBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  metricDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  metricValue: {
+    fontSize: 14,
+    color: "#1C1C1E",
+    fontWeight: "700",
+  },
+  progressContainer: {
+    marginTop: 4,
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: "#F2F2F7",
+    borderRadius: 4,
+    overflow: "hidden",
   },
   progressBar: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    height: "100%",
     borderRadius: 4,
   },
-  measureButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+  progressLabels: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 8,
+  },
+  progressLabel: {
+    fontSize: 11,
+    color: "#A0A0A5",
+    fontWeight: "600",
+  },
+  statusCard: {
+    borderWidth: 2,
+    borderColor: "#F8F5FF",
+  },
+  statusValue: {
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  statusInfoBox: {
+    padding: 16,
+    borderRadius: 18,
+    marginTop: 12,
+  },
+  statusInfoText: {
+    fontSize: 14,
+    color: "#5E5E62",
+    textAlign: "center",
+    fontWeight: "600",
+    lineHeight: 20,
+    letterSpacing: 0.2,
+  },
+  primaryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 20,
-    borderRadius: 24,
-    marginBottom: 16,
+    borderRadius: 30,
+    marginBottom: 14,
+    marginTop: 10,
     gap: 12,
-    shadowColor: '#667eea',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
+    shadowColor: "#E8B4F8",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 10,
   },
-  measureButtonText: {
-    color: '#fff',
+  buttonIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  primaryButtonText: {
+    color: "#fff",
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: "800",
+    letterSpacing: 0.3,
   },
-  reportButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+  secondaryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 20,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    gap: 12,
+    borderRadius: 30,
+    backgroundColor: "#fff",
+    gap: 10,
+    shadowColor: "#E8B4F8",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 4,
   },
-  reportButtonText: {
-    color: '#667eea',
-    fontSize: 16,
-    fontWeight: 'bold',
+  secondaryButtonText: {
+    color: "#B8A4E8",
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
 });
